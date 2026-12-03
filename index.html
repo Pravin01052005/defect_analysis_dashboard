@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QualityPulse — Defect Causal Analysis & Pareto Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-main: #0b1120;
+      --bg-card: #131c31;
+      --border: #24324d;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --purple: #a855f7;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background: var(--bg-main);
+      color: var(--text-main);
+      padding: 24px;
+      line-height: 1.5;
+    }
+
+    .wrapper {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    /* Header & Filters */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand p {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    select {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+
+    select:hover, select:focus {
+      border-color: var(--accent);
+    }
+
+    /* Summary Panel (80/20 Insights) */
+    .summary-panel {
+      background: linear-gradient(135deg, #131c31 0%, #1a2744 100%);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+
+    .summary-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .summary-header h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .insights-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .insight-card {
+      background: rgba(11, 17, 32, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 0.88rem;
+    }
+
+    .insight-card strong {
+      color: var(--accent);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    /* Main Dashboard Layout */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 960px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .card h3 {
+      font-size: 1.05rem;
+      margin-bottom: 4px;
+    }
+
+    .card p {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .canvas-box {
+      position: relative;
+      height: 320px;
+      width: 100%;
+    }
+
+    /* Ishikawa (Fishbone) Section */
+    .ishikawa-container {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .ishikawa-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .bones-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+
+    .bone-column {
+      background: rgba(11, 17, 32, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .bone-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--purple);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+
+    .bone-list {
+      list-style: none;
+      font-size: 0.83rem;
+      color: var(--text-muted);
+    }
+
+    .bone-list li {
+      margin-bottom: 6px;
+      position: relative;
+      padding-left: 14px;
+    }
+
+    .bone-list li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <header>
+      <div class="brand">
+        <h1>Defect Causal Analysis Dashboard <span style="font-size: 0.75rem; background: rgba(56,189,248,0.15); color: var(--accent); padding: 3px 10px; border-radius: 999px;">Pareto & Ishikawa</span></h1>
+        <p>Root Cause Prioritization & Quality Improvement Module</p>
+      </div>
+      <div class="filters">
+        <select id="timerangeFilter" aria-label="Select Time Range">
+          <option value="all">Time Range: All Quarters</option>
+          <option value="q1">Q1 2026 (Jan - Mar)</option>
+          <option value="q2">Q2 2026 (Apr - Jun)</option>
+        </select>
+        <select id="severityFilter" aria-label="Select Severity">
+          <option value="all">Severity: All Levels</option>
+          <option value="Critical">Critical Only</option>
+          <option value="Major">Major & Above</option>
+          <option value="Minor">Minor</option>
+        </select>
+      </div>
+    </header>
+
+    <!-- Summary Panel (80/20 Rule Insights) -->
+    <section class="summary-panel">
+      <div class="summary-header">
+        <h2>Pareto 80/20 Quality Insights & Recommended Actions</h2>
+        <span style="font-size: 0.82rem; color: var(--text-muted);" id="vitalFewLabel">Analyzing vital few...</span>
+      </div>
+      <div class="insights-grid" id="insightsGrid"></div>
+    </section>
+
+    <!-- Charts Grid: Pareto Chart + Defect Stats -->
+    <section class="dashboard-grid">
+      <div class="card">
+        <h3>Pareto Chart (Defect Frequency & Cumulative %)</h3>
+        <p>Identifying the vital few categories contributing to 80% of software defects</p>
+        <div class="canvas-box">
+          <canvas id="paretoChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Severity Breakdown by Category</h3>
+        <p>Distribution of Critical, Major, and Minor defect counts</p>
+        <div class="canvas-box">
+          <canvas id="severityChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ishikawa (Fishbone) Root Cause Section -->
+    <section class="ishikawa-container">
+      <div class="ishikawa-controls">
+        <div>
+          <h3 id="ishikawaTitle">Ishikawa (Fishbone) Root Cause Analysis</h3>
+          <p>Examing 4M's (Methods, Machines, Materials, Manpower) for selected category</p>
+        </div>
+        <div>
+          <select id="categorySelect" aria-label="Select Defect Category for Ishikawa Analysis"></select>
+        </div>
+      </div>
+      <div class="bones-grid" id="bonesGrid"></div>
+    </section>
+  </div>
+
+  <script>
+    // Simulated Defect Dataset
+    const defectData = [
+      { id: "D-101", category: "UI/UX Alignment", severity: "Minor", rootCause: "Inconsistent CSS media query breakpoints across mobile viewports", quarter: "q1" },
+      { id: "D-102", category: "Database Timeout", severity: "Critical", rootCause: "Unoptimized SQL queries missing proper indexing on large tables", quarter: "q1" },
+      { id: "D-103", category: "Authentication Error", severity: "Critical", rootCause: "JWT expiration token handling misconfigured in auth middleware", quarter: "q1" },
+      { id: "D-104", category: "UI/UX Alignment", severity: "Minor", rootCause: "Outdated design asset specs supplied by design team", quarter: "q1" },
+      { id: "D-105", category: "API Latency", severity: "Major", rootCause: "Lack of Redis caching layer for frequent user profile calls", quarter: "q1" },
+      { id: "D-106", category: "Database Timeout", severity: "Critical", rootCause: "Connection pool exhaustion under peak concurrent load", quarter: "q2" },
+      { id: "D-107", category: "Input Validation", severity: "Major", rootCause: "Client-side sanitization bypassed; missing server-side regex", quarter: "q2" },
+      { id: "D-108", category: "UI/UX Alignment", severity: "Minor", rootCause: "Typography scaling variable mismatch in design system", quarter: "q2" },
+      { id: "D-109", category: "Authentication Error", severity: "Critical", rootCause: "Third-party OAuth callback timeout handling failure", quarter: "q2" },
+      { id: "D-110", category: "API Latency", severity: "Major", rootCause: "Network payload size too large due to uncompressed JSON responses", quarter: "q2" },
+      { id: "D-111", category: "Database Timeout", severity: "Critical", rootCause: "Deadlock on concurrent transaction writes", quarter: "q2" },
+      { id: "D-112", category: "Input Validation", severity: "Major", rootCause: "Inadequate unit testing for edge-case special characters", quarter: "q1" },
+      { id: "D-113", category: "Memory Leak", severity: "Critical", rootCause: "Uncleaned event listeners in Single Page App component lifecycle", quarter: "q2" },
+      { id: "D-114", category: "API Latency", severity: "Major", rootCause: "Third-party payment gateway webhook response delay", quarter: "q1" },
+      { id: "D-115", category: "Memory Leak", severity: "Critical", rootCause: "Global state store growing indefinitely without pagination cache limit", quarter: "q1" }
+    ];
+
+    // Ishikawa 4M Knowledge Base mapped by Category
+    const ishikawaKB = {
+      "Database Timeout": {
+        methods: ["Unindexed SQL queries", "Lack of query performance reviews during code review"],
+        machines: ["Under-provisioned RDS database instance CPU/RAM", "Network throttling on cloud provider VPC"],
+        materials: ["Outdated database migration scripts", "Incomplete test datasets for load testing"],
+        manpower: ["Junior developers writing unoptimized ORM queries", "Insufficient database tuning training"]
+      },
+      "Authentication Error": {
+        methods: ["Flawed token expiration state machine", "Improper error handling flow"],
+        machines: ["Clock drift on authentication server cluster", "JWT secret key rotation sync delay"],
+        materials: ["Stale OAuth API specification docs", "Insecure default configuration templates"],
+        manpower: ["Rushed feature delivery bypassing security checklist", "Lack of specialized auth unit tests"]
+      },
+      "UI/UX Alignment": {
+        methods: ["Ad-hoc styling without strict adherence to design tokens", "Lack of automated visual regression testing"],
+        machines: ["Browser rendering engine discrepancies (Chrome vs Safari)", "Screen resolution scaling variance"],
+        materials: ["Outdated Figma design system libraries", "Missing responsive wireframe annotations"],
+        manpower: ["Communication gap between UI designers and frontend devs", "High turnover in frontend team"]
+      },
+      "API Latency": {
+        methods: ["Synchronous blocking calls in request lifecycle", "Absence of response caching strategy"],
+        machines: ["High latency in regional CDN edge nodes", "Overloaded server CPU threads"],
+        materials: ["Uncompressed large JSON payloads", "Missing pagination on list endpoints"],
+        manpower: ["Lack of performance profiling benchmarks before PR merge", "Inexperienced backend engineers"]
+      },
+      "Input Validation": {
+        methods: ["Relying solely on client-side JS validation", "Inconsistent sanitization helper functions"],
+        machines: ["Test runner environment missing locale character sets"],
+        materials: ["Ambiguous security requirements specification", "Outdated OWASP validation cheat sheets"],
+        manpower: ["Developers unaware of common injection attack vectors", "Inadequate peer review rigor"]
+      },
+      "Memory Leak": {
+        methods: ["Improper disposal of RxJS subscriptions and timers", "Global variable pollution"],
+        machines: ["Node.js heap limit too restrictive for batch processing jobs"],
+        materials: ["Third-party SDK packages with known memory retention bugs"],
+        manpower: ["Lack of memory profiling drills during QA sprint cycles"]
+      }
+    };
+
+    let paretoChartInstance = null;
+    let severityChartInstance = null;
+
+    function initDashboard() {
+      const categorySelect = document.getElementById("categorySelect");
+      categorySelect.innerHTML = "";
+      Object.keys(ishikawaKB).forEach(cat => {
+        const opt = document.createElement("option");
+        opt.value = cat;
+        opt.textContent = cat;
+        categorySelect.appendChild(opt);
+      });
+
+      categorySelect.addEventListener("change", updateIshikawa);
+      document.getElementById("timerangeFilter").addEventListener("change", renderDashboard);
+      document.getElementById("severityFilter").addEventListener("change", renderDashboard);
+
+      renderDashboard();
+    }
+
+    function renderDashboard() {
+      const timeFilter = document.getElementById("timerangeFilter").value;
+      const sevFilter = document.getElementById("severityFilter").value;
+
+      // Filter data
+      let filtered = defectData.filter(d => {
+        let matchTime = (timeFilter === "all" || d.quarter === timeFilter);
+        let matchSev = true;
+        if (sevFilter === "Critical") matchSev = (d.severity === "Critical");
+        else if (sevFilter === "Major") matchSev = (d.severity === "Critical" || d.severity === "Major");
+        else if (sevFilter === "Minor") matchSev = (d.severity === "Minor");
+        return matchTime && matchSev;
+      });
+
+      // Aggregate categories for Pareto
+      const counts = {};
+      const severityBreakdown = {};
+      filtered.forEach(d => {
+        counts[d.category] = (counts[d.category] || 0) + 1;
+        if (!severityBreakdown[d.category]) severityBreakdown[d.category] = { Critical: 0, Major: 0, Minor: 0 };
+        severityBreakdown[d.category][d.severity]++;
+      });
+
+      // Sort categories descending
+      const sortedCategories = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+      const frequencies = sortedCategories.map(c => counts[c]);
+      const totalDefects = frequencies.reduce((a, b) => a + b, 0);
+
+      // Calculate cumulative percentage
+      let runningSum = 0;
+      const cumulativePercentages = frequencies.map(f => {
+        runningSum += f;
+        return totalDefects === 0 ? 0 : +((runningSum / totalDefects) * 100).toFixed(1);
+      });
+
+      // Update 80/20 Summary Panel
+      renderSummaryPanel(sortedCategories, frequencies, cumulativePercentages, totalDefects);
+
+      // Render Charts
+      renderParetoCharts(sortedCategories, frequencies, cumulativePercentages);
+      renderSeverityChart(sortedCategories, severityBreakdown);
+      updateIshikawa();
+    }
+
+    function renderSummaryPanel(categories, frequencies, cumulativePercentages, total) {
+      const grid = document.getElementById("insightsGrid");
+      const label = document.getElementById("vitalFewLabel");
+      grid.innerHTML = "";
+
+      if (total === 0) {
+        label.textContent = "No data available for selected filters";
+        grid.innerHTML = `<div class="insight-card"><strong>No Defects Found</strong>Try adjusting your time range or severity filters.</div>`;
+        return;
+      }
+
+      // Find vital few (categories contributing up to ~80%)
+      let vitalFew = [];
+      for (let i = 0; i < categories.length; i++) {
+        vitalFew.push(categories[i]);
+        if (cumulativePercentages[i] >= 80) break;
+      }
+
+      label.textContent = `Vital Few: Top ${vitalFew.length} categories account for ~${cumulativePercentages[vitalFew.length - 1]}% of defects`;
+
+      grid.innerHTML = `
+        <div class="insight-card">
+          <strong>1. The Vital Few (80/20 Rule)</strong>
+          Focus quality remediation efforts on <em>${vitalFew.join(", ")}</em>. Fixing these will resolve the vast majority of user-facing failures.
+        </div>
+        <div class="insight-card">
+          <strong>2. Highest Frequency Hotspot</strong>
+          <strong>${categories[0] || "N/A"}</strong> accounts for the most defect tickets. Prioritize root cause analysis using the Ishikawa diagram below.
+        </div>
+        <div class="insight-card">
+          <strong>3. Recommended Quality Action</strong>
+          Introduce automated linting, pre-commit hooks, and specialized peer review checklists targeting method and manpower gaps.
+        </div>
+      `;
+    }
+
+    function renderParetoCharts(labels, frequencies, cumulative) {
+      if (paretoChartInstance) paretoChartInstance.destroy();
+      const ctx = document.getElementById("paretoChart").getContext("2d");
+
+      paretoChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Defect Frequency",
+              data: frequencies,
+              backgroundColor: "rgba(56, 189, 248, 0.75)",
+              borderColor: "#38bdf8",
+              borderWidth: 1,
+              borderRadius: 4,
+              yAxisID: "y"
+            },
+            {
+              label: "Cumulative %",
+              data: cumulative,
+              type: "line",
+              borderColor: "#a855f7",
+              backgroundColor: "transparent",
+              borderWidth: 2.5,
+              pointRadius: 4,
+              yAxisID: "y1"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: "Frequency (Count)" }
+            },
+            y1: {
+              beginAtZero: true,
+              max: 100,
+              position: "right",
+              title: { display: true, text: "Cumulative %" },
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+
+    function renderSeverityChart(categories, breakdown) {
+      if (severityChartInstance) severityChartInstance.destroy();
+      const ctx = document.getElementById("severityChart").getContext("2d");
+
+      const criticalData = categories.map(c => breakdown[c]?.Critical || 0);
+      const majorData = categories.map(c => breakdown[c]?.Major || 0);
+      const minorData = categories.map(c => breakdown[c]?.Minor || 0);
+
+      severityChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: categories,
+          datasets: [
+            { label: "Critical", data: criticalData, backgroundColor: "#ef4444", borderRadius: 2 },
+            { label: "Major", data: majorData, backgroundColor: "#f59e0b", borderRadius: 2 },
+            { label: "Minor", data: minorData, backgroundColor: "#22c55e", borderRadius: 2 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true },
+            y: { stacked: true, beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function updateIshikawa() {
+      const cat = document.getElementById("categorySelect").value;
+      document.getElementById("ishikawaTitle").textContent = `Ishikawa Analysis: ${cat}`;
+      const kb = ishikawaKB[cat] || { methods: ["General review needed"], machines: ["Standard env"], materials: ["Docs"], manpower: ["Staff"] };
+      const bonesGrid = document.getElementById("bonesGrid");
+      bonesGrid.innerHTML = `
+        <div class="bone-column">
+          <div class="bone-title">⚙️ Methods</div>
+          <ul class="bone-list">${kb.methods.map(m => `<li>${m}</li>`).join("")}</ul>
+        </div>
+        <div class="bone-column">
+          <div class="bone-title">💻 Machines</div>
+          <ul class="bone-list">${kb.machines.map(m => `<li>${m}</li>`).join("")}</ul>
+        </div>
+        <div class="bone-column">
+          <div class="bone-title">📄 Materials</div>
+          <ul class="bone-list">${kb.materials.map(m => `<li>${m}</li>`).join("")}</ul>
+        </div>
+        <div class="bone-column">
+          <div class="bone-title">👥 Manpower</div>
+          <ul class="bone-list">${kb.manpower.map(m => `<li>${m}</li>`).join("")}</ul>
+        </div>
+      `;
+    }
+
+    initDashboard();
+  </script>
+</body>
+</html>
